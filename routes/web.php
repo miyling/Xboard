@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\TrafficPageController;
 use App\Services\ThemeService;
 use App\Services\UpdateService;
 use Illuminate\Http\Request;
@@ -86,6 +87,10 @@ Route::get('/' . admin_setting('secure_path', admin_setting('frontend_admin_path
         'secure_path' => admin_setting('secure_path', admin_setting('frontend_admin_path', hash('crc32b', config('app.key'))))
     ]);
 });
+
+Route::get('/traffic-usage', [TrafficPageController::class, 'user'])->name('traffic.usage');
+Route::get('/' . admin_setting('secure_path', admin_setting('frontend_admin_path', hash('crc32b', config('app.key')))) . '/traffic-audit', [TrafficPageController::class, 'admin'])
+    ->name('traffic.audit');
 
 Route::get('/' . (admin_setting('subscribe_path', 's')) . '/{token}', [\App\Http\Controllers\V1\Client\ClientController::class, 'subscribe'])
     ->middleware('client')

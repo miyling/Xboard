@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\Server;
 use App\Models\User;
 use App\Services\Plugin\HookManager;
+use App\Services\Traffic\TrafficUsageBuffer;
 use App\Services\TrafficResetService;
 use App\Models\TrafficResetLog;
 use App\Utils\Helper;
@@ -116,6 +117,13 @@ class UserService
 
     public function trafficFetch(Server $server, string $protocol, array $data)
     {
+        $usageEnabled = config('traffic_audit.enabled');
+        if ($usageEnabled) {
+            $receivedAt = now()->timestamp;
+            $machineId = (int) $server->machine_id;
+            $nodeId = (int) $server->id;
+            $verified = $machineId > 0 && (int) request()->attributes->get('machine_info')?->id === $machineId;
+        }
         $server->rate = $server->getCurrentRate();
         $server = $server->toArray();
 
@@ -129,6 +137,18 @@ class UserService
             StatUserJob::dispatch($server, $chunk->toArray(), $protocol, 'd');
             StatServerJob::dispatch($server, $chunk->toArray(), $protocol, 'd');
         });
+
+        if ($usageEnabled) {
+            $sameNode = $nodeId === (int) $server['id'];
+            app(TrafficUsageBuffer::class)->observe(
+                (int) $server['id'],
+                $sameNode ? $machineId : 0,
+                $sameNode && $verified,
+                $receivedAt,
+                $server['rate'],
+                $data,
+            );
+        }
     }
 
     /**

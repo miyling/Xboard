@@ -38,6 +38,9 @@ class Kernel extends ConsoleKernel
         // reset
         $schedule->command('reset:traffic')->everyMinute()->onOneServer()->withoutOverlapping(10);
         $schedule->command('reset:log')->daily()->onOneServer();
+        $schedule->command('traffic-audit:flush')->everyMinute()->onOneServer()->withoutOverlapping(3)->runInBackground()
+            ->when(fn () => config('traffic_audit.enabled'));
+        $schedule->command('traffic-audit:prune')->hourlyAt(37)->onOneServer()->withoutOverlapping(15)->runInBackground();
         // send
         $schedule->command('send:remindMail', ['--force'])->dailyAt('11:30')->onOneServer();
         // horizon metrics

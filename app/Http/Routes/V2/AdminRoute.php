@@ -19,6 +19,7 @@ use App\Http\Controllers\V2\Admin\KnowledgeController;
 use App\Http\Controllers\V2\Admin\PaymentController;
 use App\Http\Controllers\V2\Admin\SystemController;
 use App\Http\Controllers\V2\Admin\ThemeController;
+use App\Http\Controllers\V2\Admin\TrafficAuditController;
 use App\Http\Controllers\V2\Admin\TrafficResetController;
 use Illuminate\Contracts\Routing\Registrar;
 
@@ -151,6 +152,15 @@ class AdminRoute
                 $router->get('/getRanking', [StatController::class, 'getRanking']);
                 $router->get('/getStatRecord', [StatController::class, 'getStatRecord']);
                 $router->get('/getTrafficRank', [StatController::class, 'getTrafficRank']);
+            });
+
+            $router->group(['prefix' => 'traffic-audit', 'middleware' => 'throttle:90,1'], function ($router) {
+                $router->get('/machines', [TrafficAuditController::class, 'machines']);
+                $router->get('/machines/{id}/summary', [TrafficAuditController::class, 'summary'])->whereNumber('id');
+                $router->get('/machines/{id}/rankings', [TrafficAuditController::class, 'rankings'])->whereNumber('id');
+                $router->post('/machines/{id}/credential', [TrafficAuditController::class, 'rotateCredential'])->whereNumber('id');
+                $router->delete('/machines/{id}/credential', [TrafficAuditController::class, 'revokeCredential'])->whereNumber('id');
+                $router->get('/proxy', [TrafficAuditController::class, 'proxy']);
             });
 
             // Notice
