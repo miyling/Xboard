@@ -44,6 +44,7 @@ docker compose up -d
 
 ### Development Guides
 - [Plugin Development Guide](./docs/en/development/plugin-development-guide.md) - Complete guide for developing XBoard plugins
+- [用户用量与宿主机流量审计](./docs/zh-CN/development/traffic-audit.md) - 用户端流量明细、节点采集与部署
 
 ### Deployment Guides
 
