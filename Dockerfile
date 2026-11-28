@@ -1,3 +1,7 @@
+# 固定内置 Redis，避免重新构建时隐式升级现网 RDB。
+ARG REDIS_IMAGE=redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+FROM ${REDIS_IMAGE} AS redis-runtime
+
 FROM phpswoole/swoole:php8.2-alpine AS runtime
 
 RUN php -r 'if (version_compare(PHP_VERSION, "8.2.35", "<")) { \
@@ -13,8 +17,8 @@ RUN CFLAGS="-O0" install-php-extensions pcntl && \
 
 RUN IPE_PROCESSOR_COUNT=2 install-php-extensions zip
 
-# Keep Redis independent of Alpine's package version to preserve RDB 14 compatibility.
-COPY --from=redis:8-alpine /usr/local/bin/redis-* /usr/local/bin/
+# 使用官方 Redis 构建产物，独立于 Alpine 的软件包版本。
+COPY --from=redis-runtime /usr/local/bin/redis-* /usr/local/bin/
 
 RUN apk --no-cache add \
         shadow \
