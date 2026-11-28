@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Services\Plugin\HookManager;
+use App\Utils\Helper;
+use Illuminate\Support\Facades\Cache;
 
 abstract class AbstractProtocol
 {
@@ -262,5 +264,181 @@ abstract class AbstractProtocol
             $result[$client][$type][$field] = $value;
         }
         return $result;
+    }
+
+    /**
+     * Prepend DIRECT rules for the subscription host and all visible node hosts/IPs
+     * to avoid proxy-in-proxy loops when a LAN client connects through a transparent proxy router.
+     *
+     * @param array $config
+     * @return array
+     */
+    protected function prependClashDirectRules(array $config): array
+    {
+        $existingRules = isset($config['rules']) && is_array($config['rules'])
+            ? $config['rules']
+            : [];
+
+        $directRules = [];
+        $nodeIps = [];
+
+        $subsHost = $this->normalizeHost(request()?->header('Host'));
+        if ($subsHost !== null) {
+            $subsRule = $this->formatClashDirectRuleForHost($subsHost);
+            if ($subsRule !== null) {
+                $directRules[] = $subsRule;
+            }
+        }
+
+        $nodeHosts = collect($this->servers)
+            ->pluck('host')
+            ->map(fn($host) => $this->normalizeHost($host))
+            ->filter()
+            ->unique()
+            ->values();
+
+        foreach ($nodeHosts as $host) {
+            if (filter_var($host, FILTER_VALIDATE_IP)) {
+                $nodeIps[] = $host;
+                continue;
+            }
+
+            $directRules[] = "DOMAIN,{$host},DIRECT";
+            foreach ($this->resolveServerHostIps($host) as $ip) {
+                $nodeIps[] = $ip;
+            }
+        }
+
+        foreach (array_values(array_unique($nodeIps)) as $ip) {
+            $ipRule = $this->formatClashDirectRuleForHost($ip);
+            if ($ipRule !== null) {
+                $directRules[] = $ipRule;
+            }
+        }
+
+        $directRules = array_values(array_unique($directRules));
+        if (empty($directRules)) {
+            $config['rules'] = $existingRules;
+            return $config;
+        }
+
+        $directLookup = array_flip($directRules);
+        $filteredExisting = array_values(array_filter(
+            $existingRules,
+            fn($rule) => !is_string($rule) || !isset($directLookup[$rule])
+        ));
+
+        $config['rules'] = array_merge($directRules, $filteredExisting);
+        return $config;
+    }
+
+    /**
+     * Normalize a hostname or IP literal (strip optional port, IPv6 brackets, trailing dot).
+     */
+    protected function normalizeHost(mixed $host): ?string
+    {
+        if (!is_string($host)) {
+            return null;
+        }
+
+        $host = trim($host);
+        if ($host === '') {
+            return null;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return strtolower($host);
+        }
+
+        if (preg_match('/^\[([^\]]+)\](?::\d+)?$/', $host, $matches) === 1) {
+            $inner = trim($matches[1]);
+            return filter_var($inner, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? strtolower($inner) : null;
+        }
+
+        if (preg_match('/^([^:]+):\d+$/', $host, $matches) === 1) {
+            $host = trim($matches[1]);
+        }
+
+        $host = rtrim($host, '.');
+        if ($host === '') {
+            return null;
+        }
+
+        return strtolower($host);
+    }
+
+    /**
+     * Format a single Clash DIRECT rule for a normalized IP or domain.
+     */
+    protected function formatClashDirectRuleForHost(string $host): ?string
+    {
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            return "IP-CIDR,{$host}/32,DIRECT,no-resolve";
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            return "IP-CIDR6,{$host}/128,DIRECT,no-resolve";
+        }
+
+        return "DOMAIN,{$host},DIRECT";
+    }
+
+    /**
+     * Resolve a node domain to IPv4/IPv6 addresses with caching to prevent slow subscription generation.
+     *
+     * @return array<int, string>
+     */
+    protected function resolveServerHostIps(string $domain): array
+    {
+        $cacheKey = 'protocol:direct_node_ips:' . $domain;
+
+        try {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        } catch (\Throwable) {
+            // Ignore cache backend errors and fall back to live lookup
+        }
+
+        $ips = $this->lookupDomainIps($domain);
+
+        try {
+            Cache::put($cacheKey, $ips, empty($ips) ? 60 : 600);
+        } catch (\Throwable) {
+            // Ignore cache backend errors
+        }
+
+        return $ips;
+    }
+
+    /**
+     * Perform the underlying DNS lookup for a node domain.
+     *
+     * @return array<int, string>
+     */
+    protected function lookupDomainIps(string $domain): array
+    {
+        $ips = [];
+
+        foreach (Helper::getIpByDomainName($domain) as $ip) {
+            if (is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP)) {
+                $ips[] = strtolower($ip);
+            }
+        }
+
+        if (function_exists('dns_get_record')) {
+            $aaaaRecords = @dns_get_record($domain, DNS_AAAA);
+            if (is_array($aaaaRecords)) {
+                foreach ($aaaaRecords as $record) {
+                    $ipv6 = $record['ipv6'] ?? null;
+                    if (is_string($ipv6) && filter_var($ipv6, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+                        $ips[] = strtolower($ipv6);
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($ips));
     }
 }

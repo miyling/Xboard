@@ -111,13 +111,7 @@ class Clash extends AbstractProtocol
      */
     public function buildRules($config)
     {
-        // Force the current subscription domain to be a direct rule
-        $subsDomain = request()->header('Host');
-        if ($subsDomain) {
-            array_unshift($config['rules'], "DOMAIN,{$subsDomain},DIRECT");
-        }
-
-        return $config;
+        return $this->prependClashDirectRules(is_array($config) ? $config : []);
     }
 
     public static function buildShadowsocks($uuid, $server)
