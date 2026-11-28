@@ -8,11 +8,15 @@
 2. 在管理端确保 **宿主机** 已存在且启用，并给属于该机的节点配置 `machine_id`。整机采集不需要改动 V2bX、XrayR、Xboard-Node、sing-box 或 Xray 的流量协议。不要把同一台机器重复登记并部署两个采集器。
 3. 用现有管理员 `Authorization: Bearer …` 调用 `POST /api/v2/{secure_path}/traffic-audit/machines/{id}/credential`。复制 `data.token` 到节点上的受限凭证文件；签发新凭证会立即使旧凭证失效。不要把凭证放在 URL、shell 参数值、日志或普通 JSON 配置里。
 4. 在目标 Linux 宿主机上用 [节点安装说明](../../../nodeaudit/README.md) 的安装脚本预检并安装采集器，设置面板 `https://` 地址、公网网卡以及要统计的单位/监听端口。采集器主动向面板推送，不保存 SSH 私钥，也不要求面板能反连宿主机。新注册节点至少等到下一个可用的完整小时结束；第一段不完整的时间不承诺有差额。
-5. 管理员从后台侧栏的「流量监测」进入，或直接访问 `/{secure_path}/traffic-audit`。页面可复用同源后台会话，但仍由服务器校验管理员权限；会话缺失或过期时可在本页登录。用户页可复用默认用户主题已登录的凭证；第三方主题可直接链接用户页，不能共享现有凭证时可在同源页面登录。
+5. 管理员从后台侧栏的「流量监测」进入，统计直接显示在后台主内容区，侧栏保留，不使用 iframe 或插件。旧地址 `/{secure_path}/traffic-audit` 会跳转到新的后台视图。查询会校验同源后台会话和管理员权限；没有有效会话时回到后台登录。用户页可复用默认用户主题已登录的凭证；第三方主题可直接链接用户页，不能共享现有凭证时可在同源页面登录。
+
+后台视图复用固定版管理前端中没有默认子页的 `#/server` 分组。升级后台静态子模块时，验收「流量监测」仍在原侧栏旁打开、其他节点页面不受影响。
 
 如果通过 [Dockerfile](../../../Dockerfile#L47-L56) 构建镜像，确认 `REPO_URL` 和 `BRANCH_NAME` 指向含本次改动的源码。默认构建会重新克隆源码，不会自动打包本地工作树的未提交改动。
 
 ## 浏览和核对用量
+
+后台「流量监测」默认打开「用户用量」，统计最近 7 个日历日（含今天）。有记录的用户一人一行，显示邮箱和 ID，按倍率上传加倍率下载的总量排序。点击邮箱可按节点查看明细；窄屏可在每行展开上传、下载及原始值。总量只涵盖所选日期和已有记录，不是账户历史总量或套餐余额。打开「宿主机流量」页签后才请求整机趋势和排行。
 
 - **网卡实测**：指定网卡的 RX/TX 累计差分，不乘倍率。端口、unit 和对端 IP 是独立观测视角，不相加；unit 可包含本机或其他网卡通信。SYN（不带 ACK）和 RST 均指入向 TCP 包，不代表攻击事件数。Docker bridge、DNAT/转发不在首版端口/对端的完整覆盖承诺内。
 - **代理原始 / 代理倍率**：分别对应节点上报的用户 `u/d` 原始字节、现有 `StatUserJob` 规则的逐用户逐方向倍率取整。与旧扣费账独立；旧 `v2_stat_user`/`v2_stat_server` 无法回填历史用户 × 节点明细，所以新统计从上线产生首笔有效上报起可用。
@@ -27,7 +31,7 @@
 | 请求 | 作用 |
 | --- | --- |
 | `GET /api/v1/user/stat/traffic-usage` | 当前账号。支持按 `day`、`node`、`day,node` 聚合。不能指定 `user_id` |
-| `GET /api/v2/{secure_path}/traffic-audit/proxy` | 管理员按 `day,user,node` 任意子集聚合，可过滤 `user_id`、`node_id` |
+| `GET /api/v2/{secure_path}/traffic-audit/proxy` | 管理员按 `day,user,node` 任意子集聚合，可过滤 `user_id`、`node_id`；分组包含 `user` 时附上该用户的 `user_email` |
 | `GET /api/v2/{secure_path}/traffic-audit/machines` | 管理员列出宿主机 ID/名称，不返回节点或采集凭证 |
 | `GET /api/v2/{secure_path}/traffic-audit/machines/{id}/summary?window=24h` | 采样趋势与观察性对照；`24h/48h/7d/30d/90d`，返回 `timezone/from/to/granularity/series`，每项有 `hours/covered_hours/proxy_covered_hours/flags` |
 | `GET /api/v2/{secure_path}/traffic-audit/machines/{id}/rankings?window=7d&dimension=peer` | 支持 `unit/port/peer`，最多 50 条，返回记录覆盖的 `from/to` 与 `approximate` |

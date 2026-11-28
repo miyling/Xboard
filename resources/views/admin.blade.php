@@ -82,7 +82,7 @@
 <body>
   <div id="root"></div>
   <template id="xboard-traffic-audit-menu">
-    <a href="{{ route('traffic.audit', [], false) }}" data-traffic-audit-link
+    <a href="{{ $traffic_audit_url }}" data-traffic-audit-link
        class="inline-flex h-12 items-center whitespace-nowrap font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -90,6 +90,13 @@
       </svg>
       <span>流量监测</span>
     </a>
+  </template>
+  <template id="xboard-traffic-audit-content">
+    <link rel="stylesheet" href="/assets/traffic/traffic.css">
+    <article class="frame traffic-content" aria-labelledby="traffic-heading" data-mode="admin"
+             data-api-base="{{ '/api/v2/' . trim($secure_path, '/') . '/traffic-audit' }}">
+      @include('traffic.content', ['admin' => true])
+    </article>
   </template>
   <script type="module" src="/assets/traffic/admin-menu.js"></script>
 </body>

@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -75,16 +76,24 @@ class TrafficAuditTest extends TestCase
         $this->getJson($path . '/summary?window=30d')->assertOk()->assertJsonFragment(['rx_bytes' => '100', 'tx_bytes' => '200']);
     }
 
-    public function test_admin_menu_links_to_audit_page_and_back(): void
+    public function test_admin_menu_and_old_bookmarks_open_audit_inside_the_admin_shell(): void
     {
         $admin = '/' . hash('crc32b', config('app.key'));
-        $audit = $admin . '/traffic-audit';
+        $audit = $admin . '#/server?view=traffic-audit';
 
         $this->get($admin)->assertOk()
             ->assertSee('id="xboard-traffic-audit-menu"', false)
-            ->assertSee('href="' . $audit . '"', false);
-        $this->get($audit)->assertOk()
-            ->assertSee('href="' . $admin . '">返回管理后台</a>', false);
+            ->assertSee('href="' . $audit . '"', false)
+            ->assertSee('id="xboard-traffic-audit-content"', false)
+            ->assertSee('data-api-base="/api/v2' . $admin . '/traffic-audit"', false)
+            ->assertSee('id="proxy-tab" aria-selected="true"', false)
+            ->assertSee('id="host-tab" aria-selected="false"', false)
+            ->assertSeeInOrder(['id="proxy"', '<option value="user">按用户</option>', '<option value="day">按日</option>', 'id="host"'], false)
+            ->assertDontSee('id="signin-form"', false);
+        $this->get($admin . '/traffic-audit')->assertRedirect($audit);
+        $this->get('/traffic-usage')->assertOk()
+            ->assertSee('id="signin-form"', false)
+            ->assertDontSee('id="xboard-traffic-audit-content"', false);
     }
 
     public function test_user_cannot_access_host_audit_or_request_another_accounts_usage(): void
@@ -96,6 +105,42 @@ class TrafficAuditTest extends TestCase
         $this->getJson(self::USAGE . '?user_id=1')->assertUnprocessable();
         $this->getJson(self::USAGE . '?group_by=user')->assertUnprocessable();
         $this->getJson(self::USAGE)->assertOk()->assertJsonPath('data.rows', []);
+    }
+
+    public function test_admin_user_summary_includes_emails_and_sums_all_nodes_in_the_selected_days(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-28 10:10:00', 'Asia/Shanghai'));
+        $first = $this->user('first@example.test');
+        $second = $this->user('second@example.test');
+        DB::table('v2_traffic_proxy_day')->insert(array_map(static fn (array $row) => [
+            'stat_date' => $row[0], 'user_id' => $row[1], 'server_id' => $row[2],
+            'raw_u' => $row[3], 'raw_d' => $row[4], 'rated_u' => $row[3] * 2, 'rated_d' => $row[4] * 2,
+        ], [
+            ['2026-11-27', $first->id, 101, 10, 20],
+            ['2026-11-28', $first->id, 102, 2, 40],
+            ['2026-11-28', $second->id, 101, 30, 10],
+            ['2026-11-26', $second->id, 101, 100, 100],
+        ]));
+
+        $path = $this->adminPath() . '/proxy?group_by=user&from=2026-11-27&to=2026-11-29&limit=1';
+        $this->actingAs($first, 'sanctum');
+        $this->getJson($path)->assertForbidden();
+        $this->getJson(self::USAGE . '?group_by=day,node')->assertOk()->assertJsonCount(2, 'data.rows')
+            ->assertJsonMissingPath('data.rows.0.user_email')->assertJsonMissingPath('data.rows.1.user_email');
+
+        Auth::forgetGuards();
+        $this->actingAs($this->user('admin@example.test', true), 'sanctum');
+        $this->getJson($path)->assertOk()->assertJsonCount(1, 'data.rows')
+            ->assertJsonPath('data.rows.0.user_id', $first->id)
+            ->assertJsonPath('data.rows.0.user_email', 'first@example.test')
+            ->assertJsonPath('data.rows.0.rated_u', '24')
+            ->assertJsonPath('data.rows.0.rated_d', '120')
+            ->assertJsonPath('data.has_more', true);
+        $this->getJson($path . '&page=2')->assertOk()->assertJsonCount(1, 'data.rows')
+            ->assertJsonPath('data.rows.0.user_email', 'second@example.test')
+            ->assertJsonPath('data.rows.0.rated_u', '60')
+            ->assertJsonPath('data.rows.0.rated_d', '20')
+            ->assertJsonPath('data.has_more', false);
     }
 
     public function test_proxy_buckets_are_isolated_and_repeat_flush_does_not_add_them_again(): void

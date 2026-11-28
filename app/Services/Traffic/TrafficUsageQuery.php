@@ -87,12 +87,19 @@ class TrafficUsageQuery
         $names = $rows->isNotEmpty() && in_array('node', $groups, true)
             ? DB::table('v2_server')->whereIn('id', $rows->pluck('node_id')->unique())->pluck('name', 'id')
             : collect();
+        $includeUserEmails = $viewerId === null && in_array('user', $groups, true);
+        $emails = $includeUserEmails && $rows->isNotEmpty()
+            ? DB::table('v2_user')->whereIn('id', $rows->pluck('user_id')->unique())->pluck('email', 'id')
+            : collect();
 
         return $metadata + [
-            'rows' => $rows->map(function ($row) use ($names) {
+            'rows' => $rows->map(function ($row) use ($names, $includeUserEmails, $emails) {
                 $row = (array) $row;
                 if (isset($row['node_id'])) {
                     $row['node_name'] = $names[$row['node_id']] ?? null;
+                }
+                if ($includeUserEmails) {
+                    $row['user_email'] = $emails[$row['user_id']] ?? null;
                 }
                 foreach (TrafficUsageProjector::COUNTERS as $column) {
                     $row[$column] = (string) $row[$column];
