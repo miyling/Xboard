@@ -1,0 +1,10 @@
+# Managed by Xboard traffic-audit
+[Unit]
+Description=Sample Xboard host traffic every UTC minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00 UTC
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

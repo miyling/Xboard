@@ -1,0 +1,12 @@
+{
+  "panel_url": "https://panel.example.org",
+  "interface": "eth0",
+  "discover_units": true,
+  "units": [],
+  "ports": [
+    {"protocol": "tcp", "port": 443},
+    {"protocol": "udp", "port": 443}
+  ],
+  "top_peers": 20,
+  "peer_set_size": 512
+}

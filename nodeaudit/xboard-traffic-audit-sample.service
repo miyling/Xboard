@@ -1,0 +1,29 @@
+# Managed by Xboard traffic-audit
+[Unit]
+Description=Sample Xboard host traffic counters
+After=time-sync.target
+
+[Service]
+Type=oneshot
+User=xboard-audit-sample
+Group=xboard-audit
+UMask=0007
+ExecStart=/usr/bin/python3 -I /usr/local/lib/xboard-traffic-audit/traffic-audit.py sample
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+TimeoutStartSec=35s
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/xboard-traffic-audit
+InaccessiblePaths=-/etc/xboard-traffic-audit/panel.token
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK

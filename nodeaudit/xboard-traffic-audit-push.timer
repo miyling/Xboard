@@ -1,0 +1,12 @@
+# Managed by Xboard traffic-audit
+[Unit]
+Description=Replay Xboard host traffic hours
+
+[Timer]
+OnCalendar=*-*-* *:02/5:00 UTC
+Persistent=yes
+AccuracySec=1s
+RandomizedDelaySec=45s
+
+[Install]
+WantedBy=timers.target
