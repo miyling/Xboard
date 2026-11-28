@@ -14,9 +14,7 @@
         <div class="frame masthead-inner">
             <span class="wordmark">Xboard</span>
             <div class="masthead-actions">
-                @unless($admin)
-                    <a href="/#/traffic">返回面板</a>
-                @endunless
+                <a href="{{ $admin ? route('admin.index', [], false) : '/#/traffic' }}">{{ $admin ? '返回管理后台' : '返回面板' }}</a>
                 <button type="button" id="leave" hidden>退出本页</button>
             </div>
         </div>
@@ -29,6 +27,9 @@
             <p>{{ $admin ? '查看宿主机流量、流量排行和代理用量明细。' : '按日期和节点查询本账号的代理用量。' }}</p>
         </header>
         <noscript><p>此页面需要启用 JavaScript 才能登录和查询。</p></noscript>
+        @if($admin)
+            <p id="checking-session" class="status" role="status" hidden>正在验证后台会话…</p>
+        @endif
 
         <section class="sheet login" id="signin" aria-labelledby="signin-title" hidden>
             <h2 id="signin-title">{{ $admin ? '管理员登录' : '登录后查看' }}</h2>

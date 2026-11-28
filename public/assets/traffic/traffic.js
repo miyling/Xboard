@@ -3,7 +3,8 @@ import { mountTrend } from './trend.js';
 const root = document.querySelector('main[data-api-base]');
 const admin = root.dataset.mode === 'admin';
 const apiBase = root.dataset.apiBase.replace(/\/+$/, '');
-const themeKey = 'VUE_NAIVE_ACCESS_TOKEN';
+// 与当前后台构建及默认用户主题保持一致，不在两类会话之间回退。
+const panelSessionKey = admin ? 'XBOARD_ACCESS_TOKEN' : 'VUE_NAIVE_ACCESS_TOKEN';
 const dayMs = 86_400_000;
 const integers = new Intl.NumberFormat('zh-CN');
 const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
@@ -79,10 +80,9 @@ function bearer(value) {
     return typeof value === 'string' && value === value.trim() && /^Bearer [A-Za-z0-9._~+/|=-]+$/.test(value) ? value : null;
 }
 
-function themeToken() {
-    if (admin) return null;
+function panelToken() {
     try {
-        const stored = JSON.parse(localStorage.getItem(themeKey));
+        const stored = JSON.parse(localStorage.getItem(panelSessionKey));
         return Number.isFinite(stored?.expire) && stored.expire > Date.now() ? bearer(stored.value) : null;
     } catch {
         return null;
@@ -93,6 +93,7 @@ function endSession(message, focus = true) {
     session = null;
     requests.forEach((controller) => controller.abort());
     requests.clear();
+    if (admin) byId('checking-session').hidden = true;
     byId('workspace').hidden = true;
     byId('leave').hidden = true;
     byId('signin-submit').disabled = false;
@@ -119,7 +120,7 @@ function endSession(message, focus = true) {
 }
 
 function authorizedToken() {
-    if (session?.source === 'theme' && themeToken() !== session.token) {
+    if (session?.source === 'panel' && panelToken() !== session.token) {
         endSession('面板会话已变化或过期，请重新登录。');
     }
     return session?.token;
@@ -136,8 +137,15 @@ function queryError(error, statusId) {
     }
 }
 
+async function adminMachines(token, signal) {
+    const machines = await api(`${apiBase}/machines`, { token, signal });
+    if (!Array.isArray(machines)) throw new ApiError(0);
+    return machines;
+}
+
 function startSession(token, source, machines = []) {
     session = { token, source };
+    if (admin) byId('checking-session').hidden = true;
     signin.hidden = true;
     byId('workspace').hidden = false;
     byId('leave').hidden = false;
@@ -162,12 +170,8 @@ signinForm.addEventListener('submit', async (event) => {
         const data = await api('/api/v1/passport/auth/login', { body, signal: controller.signal });
         const token = bearer(data?.auth_data);
         if (!token) throw new ApiError(0);
-        let machines = [];
-        if (admin) {
-            checkingAdmin = true;
-            machines = await api(`${apiBase}/machines`, { token, signal: controller.signal });
-            if (!Array.isArray(machines)) throw new ApiError(0);
-        }
+        checkingAdmin = admin;
+        const machines = admin ? await adminMachines(token, controller.signal) : [];
         if (!current('login', controller)) return;
         signinForm.reset();
         status('signin-status', '');
@@ -190,19 +194,17 @@ signinForm.addEventListener('submit', async (event) => {
 });
 
 byId('leave').addEventListener('click', () => endSession('已退出本页。'));
-if (!admin) {
-    window.addEventListener('storage', (event) => {
-        if ((event.key === themeKey || event.key === null) && session?.source === 'theme') authorizedToken();
-    });
-}
-// A history restore should not revive a separately entered credential or old results.
+window.addEventListener('storage', (event) => {
+    if ((event.key === panelSessionKey || event.key === null) && session?.source === 'panel') authorizedToken();
+});
+// 从浏览器历史恢复时，不恢复页面独立登录的凭证或旧查询结果。
 window.addEventListener('pagehide', (event) => {
     if (event.persisted && (session?.source === 'login' || requests.has('login'))) {
         endSession('请重新登录后查询。', false);
     }
 });
 window.addEventListener('pageshow', (event) => {
-    if (event.persisted && session?.source === 'theme') authorizedToken();
+    if (event.persisted && session?.source === 'panel') authorizedToken();
 });
 
 function asInteger(value) {
@@ -615,6 +617,37 @@ if (admin) {
     });
 }
 
-const initialToken = admin ? null : themeToken();
-if (initialToken) startSession(initialToken, 'theme');
-else endSession('', false);
+async function restoreSession() {
+    const token = panelToken();
+    if (!token) {
+        endSession('', false);
+        return;
+    }
+    if (!admin) {
+        startSession(token, 'panel');
+        return;
+    }
+
+    const controller = begin('panel');
+    byId('checking-session').hidden = false;
+    try {
+        // 仅读取后台 Bearer 不足以证明权限，先通过现有 admin 路由校验。
+        const machines = await adminMachines(token, controller.signal);
+        if (!current('panel', controller)) return;
+        if (panelToken() !== token) {
+            endSession('后台会话已变化或过期，请重新登录。', false);
+            return;
+        }
+        startSession(token, 'panel', machines);
+    } catch (error) {
+        if (!current('panel', controller)) return;
+        const message = [401, 403].includes(error.status)
+            ? '后台会话无效或没有管理员权限，请重新登录。'
+            : '暂时无法验证后台会话，请重试或手动登录。';
+        endSession(message, false);
+    } finally {
+        if (current('panel', controller)) requests.delete('panel');
+    }
+}
+
+restoreSession();

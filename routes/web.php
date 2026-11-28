@@ -86,7 +86,7 @@ Route::get('/' . admin_setting('secure_path', admin_setting('frontend_admin_path
         'logo' => admin_setting('logo'),
         'secure_path' => admin_setting('secure_path', admin_setting('frontend_admin_path', hash('crc32b', config('app.key'))))
     ]);
-});
+})->name('admin.index');
 
 Route::get('/traffic-usage', [TrafficPageController::class, 'user'])->name('traffic.usage');
 Route::get('/' . admin_setting('secure_path', admin_setting('frontend_admin_path', hash('crc32b', config('app.key')))) . '/traffic-audit', [TrafficPageController::class, 'admin'])

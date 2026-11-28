@@ -75,6 +75,18 @@ class TrafficAuditTest extends TestCase
         $this->getJson($path . '/summary?window=30d')->assertOk()->assertJsonFragment(['rx_bytes' => '100', 'tx_bytes' => '200']);
     }
 
+    public function test_admin_menu_links_to_audit_page_and_back(): void
+    {
+        $admin = '/' . hash('crc32b', config('app.key'));
+        $audit = $admin . '/traffic-audit';
+
+        $this->get($admin)->assertOk()
+            ->assertSee('id="xboard-traffic-audit-menu"', false)
+            ->assertSee('href="' . $audit . '"', false);
+        $this->get($audit)->assertOk()
+            ->assertSee('href="' . $admin . '">返回管理后台</a>', false);
+    }
+
     public function test_user_cannot_access_host_audit_or_request_another_accounts_usage(): void
     {
         $machine = $this->machine();
